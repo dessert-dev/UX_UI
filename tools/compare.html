@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Design vs code</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.4 system-ui, sans-serif; background: #fff; color: #111; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: #555; }
+  .row { display: flex; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-weight: 600; margin-bottom: 6px; }
+  canvas, img { width: 480px; border: 1px solid #ddd; display: block; }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p id="stats">Считаю…</p>
+<div class="row">
+  <figure><figcaption>Макет Figma</figcaption><img id="a"></figure>
+  <figure><figcaption>Сгенерированный код</figcaption><img id="b"></figure>
+  <figure><figcaption>Отличия (красным)</figcaption><canvas id="d"></canvas></figure>
+</div>
+<script>
+// ?a=design.png&b=code.png&title=... — red pixels differ by more than the threshold in any channel.
+const q = new URLSearchParams(location.search);
+const THRESHOLD = 40;
+document.getElementById("title").textContent = q.get("title") || "Design vs code";
+const load = (el, src) => new Promise((ok, fail) => { el.onload = () => ok(el); el.onerror = fail; el.src = src; });
+Promise.all([load(document.getElementById("a"), q.get("a")), load(document.getElementById("b"), q.get("b"))]).then(([A, B]) => {
+  const w = Math.max(A.naturalWidth, B.naturalWidth), h = Math.max(A.naturalHeight, B.naturalHeight);
+  const px = img => { const c = new OffscreenCanvas(w, h), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0); return x.getImageData(0, 0, w, h).data; };
+  const da = px(A), db = px(B);
+  const out = document.getElementById("d"); out.width = w; out.height = h;
+  const ctx = out.getContext("2d"), od = ctx.createImageData(w, h);
+  let diff = 0;
+  for (let i = 0; i < da.length; i += 4) {
+    const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
+    const g = 255 - (255 - (da[i] + da[i + 1] + da[i + 2]) / 3) * 0.25;
+    if (d > THRESHOLD) { diff++; od.data[i] = 230; od.data[i + 1] = 30; od.data[i + 2] = 30; }
+    else { od.data[i] = od.data[i + 1] = od.data[i + 2] = g; }
+    od.data[i + 3] = 255;
+  }
+  ctx.putImageData(od, 0, 0);
+  const pct = (100 * diff / (w * h)).toFixed(2);
+  const msg = `Отличающихся пикселей: ${pct}% (порог ${THRESHOLD}/255). Размер макета ${A.naturalWidth}×${A.naturalHeight}, кода ${B.naturalWidth}×${B.naturalHeight}.`;
+  document.getElementById("stats").textContent = msg;
+  window.__result = `${pct}% diff; design ${A.naturalWidth}x${A.naturalHeight}, code ${B.naturalWidth}x${B.naturalHeight}`;
+});
+</script>
+</body>
+</html>
